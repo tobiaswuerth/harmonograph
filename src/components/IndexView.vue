@@ -1,17 +1,37 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Engine, Events, Body, Constraint, Render, Runner, Bodies, Composite, Composites } from 'matter-js'
+import { onMounted, ref, watch } from 'vue'
+import { Engine, Events, Body, Constraint, Render, Runner, Bodies, Composite } from 'matter-js'
 
 const engine = Engine.create({
   gravity: { x: 0, y: 0 },
-  constraintIterations: 10
+  constraintIterations: 50
 });
-const runner = Runner.create();
+const runner = Runner.create({
+  maxFrameTime: 1000 / 30,
+  maxUpdates: 2
+});
 const renderer = ref<Render | null>(null);
 const isRunning = ref(false);
 
-const disk1RotationSpeed = ref(0.02);
-const disk2RotationSpeed = ref(0.02);
+const disk1RotationSpeed = ref(-0.21);
+const disk2RotationSpeed = ref(0.19);
+const disk1Size = ref(201);
+const disk2Size = ref(199);
+const stickLength1 = ref(500);
+const stickLength2 = ref(500);
+
+let disk1: Matter.Body;
+let disk2: Matter.Body;
+let stick1: Matter.Body;
+let stick2: Matter.Body;
+let axle1: Matter.Constraint;
+let axle2: Matter.Constraint;
+let stickConstraint: Matter.Constraint;
+let constraint1: Matter.Constraint;
+let constraint2: Matter.Constraint;
+
+const path = ref<{ x: number; y: number }[]>([]);
+let context: CanvasRenderingContext2D | null = null;
 
 function startSimulation() {
   Runner.run(runner, engine);
@@ -22,92 +42,119 @@ function stopSimulation() {
   isRunning.value = false;
 }
 
+function drawPen() {
+  if (!context) return;
+
+  const anchor = {
+    x: stick2.position.x - constraint2.pointB!.x,
+    y: stick2.position.y - constraint2.pointB!.y
+  };
+  path.value.push(anchor);
+
+  context.beginPath();
+  context.strokeStyle = '#ff0000';
+  context.lineWidth = 2;
+  path.value.forEach((point, index) => {
+    if (index === 0) {
+      context?.moveTo(point.x, point.y);
+    } else {
+      context?.lineTo(point.x, point.y);
+    }
+  });
+  context.stroke();
+}
+
+function clearPen() {
+  if (!context) return;
+  path.value = [];
+}
+
+// Function to rebuild the bodies and constraints when sizes change
+function rebuildWorld() {
+  Composite.clear(engine.world, false, true);
+
+  // Create disks with reactive sizes
+  disk1 = Bodies.circle(150, 700, disk1Size.value, { isStatic: false, density: 1000 });
+  Body.rotate(disk1, -Math.PI / 4);
+  axle1 = Constraint.create({ pointA: { x: 150, y: 700 }, bodyB: disk1, stiffness: 1 });
+
+  disk2 = Bodies.circle(650, 700, disk2Size.value, { isStatic: false, density: 1000 });
+  Body.rotate(disk2, -3 * Math.PI / 4);
+  axle2 = Constraint.create({ pointA: { x: 650, y: 700 }, bodyB: disk2, stiffness: 1 });
+
+  // Create sticks with reactive lengths
+  stick1 = Bodies.rectangle(270, 330, stickLength1.value, 5, { isStatic: false, density: 0.0001 });
+  stick2 = Bodies.rectangle(530, 330, stickLength2.value, 5, { isStatic: false, density: 0.0001 });
+
+  // Attach sticks
+  stickConstraint = Constraint.create({
+    bodyA: stick1,
+    pointA: { x: stickLength1.value / 2, y: 0 },
+    bodyB: stick2,
+    pointB: { x: -stickLength2.value / 2, y: 0 },
+    stiffness: 1,
+    length: 0
+  });
+
+  // Attach each stick to respective disk
+  constraint1 = Constraint.create({
+    bodyA: disk1,
+    pointA: { x: disk1Size.value * Math.cos(-Math.PI / 4), y: disk1Size.value * Math.sin(-Math.PI / 4) },
+    bodyB: stick1,
+    pointB: { x: -stickLength1.value / 2, y: 0 },
+    stiffness: 1,
+    length: 0
+  });
+  constraint2 = Constraint.create({
+    bodyA: disk2,
+    pointA: { x: disk2Size.value * Math.cos(-3 * Math.PI / 4), y: disk2Size.value * Math.sin(-3 * Math.PI / 4) },
+    bodyB: stick2,
+    pointB: { x: stickLength2.value / 2, y: 0 },
+    stiffness: 1,
+    length: 0
+  });
+
+  Composite.add(engine.world, [disk1, disk2, axle1, axle2, stick1, stick2, stickConstraint, constraint1, constraint2]);
+}
+
+// Initial build
+rebuildWorld();
+
 onMounted(() => {
   renderer.value = Render.create({
     element: document.getElementById('matter-js-container') as HTMLElement,
     engine: engine,
     options: {
       width: 800,
-      height: 600,
+      height: 800,
       pixelRatio: 1,
       background: '#1d1d1d',
       wireframeBackground: '#222',
       wireframes: true,
-      showPositions: true,
-      showAngleIndicator: true,
-      showDebug: true,
+      showPositions: false,
+      showAngleIndicator: false,
+      showDebug: false,
     }
   });
   Render.run(renderer.value);
 
-  // create disks
-  const disk1 = Bodies.circle(100, 500, 40, {
-    isStatic: false,
-    density: 1000
-  });
-  Body.rotate(disk1, -Math.PI / 4);
-  const axle1 = Constraint.create({
-    pointA: { x: 100, y: 500 },
-    bodyB: disk1,
-    stiffness: 1
-  });
-  const disk2 = Bodies.circle(700, 500, 40, {
-    isStatic: false,
-    density: 1000
-  });
-  Body.rotate(disk2, -3 * Math.PI / 4);
-  const axle2 = Constraint.create({
-    pointA: { x: 700, y: 500 },
-    bodyB: disk2,
-    stiffness: 1
-  });
-  Composite.add(engine.world, [disk1, disk2, axle1, axle2]);
-
-  // create stick to disk1
-  const stick1 = Bodies.rectangle(270, 330, 400, 5, {
-    isStatic: false,
-    density: 0.0001
-  });
-  const stick2 = Bodies.rectangle(530, 330, 400, 5, {
-    isStatic: false,
-    density: 0.0001
-  });
-  // attach both sticks together at the ends
-  const stickConstraint = Constraint.create({
-    bodyA: stick1,
-    pointA: { x: 200, y: 0 },
-    bodyB: stick2,
-    pointB: { x: -200, y: 0 },
-    stiffness: 1,
-    length: 0
-  });
-  Composite.add(engine.world, [stick1, stick2, stickConstraint]);
-
-  // attach each stick to respective disk
-  const constraint1 = Constraint.create({
-    bodyA: disk1,
-    pointA: { x: 28, y: -28 },
-    bodyB: stick1,
-    pointB: { x: -200, y: 0 },
-    stiffness: 1,
-    length: 0
-  });
-  const constraint2 = Constraint.create({
-    bodyA: disk2,
-    pointA: { x: -28, y: -28 },
-    bodyB: stick2,
-    pointB: { x: 200, y: 0 },
-    stiffness: 1,
-    length: 0
-  });
-  Composite.add(engine.world, [constraint1, constraint2]);
+  // setup canvas context for pen
+  const canvas = renderer.value.canvas;
+  context = canvas.getContext('2d');
 
   Events.on(engine, 'beforeUpdate', function () {
     Body.setAngularVelocity(disk1, disk1RotationSpeed.value);
     Body.setAngularVelocity(disk2, disk2RotationSpeed.value);
   });
-})
+  Events.on(engine, 'afterUpdate', function () {
+    drawPen();
+  });
+});
 
+// Watchers to rebuild world when sizes change
+watch([disk1Size, disk2Size, stickLength1, stickLength2], () => {
+  rebuildWorld();
+});
 </script>
 
 <template>
@@ -116,17 +163,42 @@ onMounted(() => {
     <h3>Controls</h3>
     <button @click="stopSimulation" v-if="isRunning" class="stop-button">■ Stop</button>
     <button @click="startSimulation" v-else class="start-button">► Start</button>
+    <button @click="clearPen" class="clear-button">Clear Pen</button>
   </div>
   <div class="controls">
     <div>
-      <h3>Disk 1 Rotation Speed</h3>
-      <input type="range" min="-0.4" max="0.4" step="0.001" v-model.number="disk1RotationSpeed" />
-      <span>{{ disk1RotationSpeed.toFixed(3) }}</span>
+      <div>
+        <h3>Disk 1 Rotation Speed</h3>
+        <input type="range" min="-0.4" max="0.4" step="0.001" v-model.number="disk1RotationSpeed" />
+        <span>{{ disk1RotationSpeed.toFixed(3) }}</span>
+      </div>
+      <div>
+        <h3>Disk 1 Size</h3>
+        <input type="range" min="10" max="300" step="1" v-model.number="disk1Size" />
+        <span>{{ disk1Size }}</span>
+      </div>
+      <div>
+        <h3>Stick 1 Length</h3>
+        <input type="range" min="100" max="600" step="1" v-model.number="stickLength1" />
+        <span>{{ stickLength1 }}</span>
+      </div>
     </div>
     <div>
-      <h3>Disk 2 Rotation Speed</h3>
-      <input type="range" min="-0.4" max="0.4" step="0.001" v-model.number="disk2RotationSpeed" />
-      <span>{{ disk2RotationSpeed.toFixed(3) }}</span>
+      <div>
+        <h3>Disk 2 Rotation Speed</h3>
+        <input type="range" min="-0.4" max="0.4" step="0.001" v-model.number="disk2RotationSpeed" />
+        <span>{{ disk2RotationSpeed.toFixed(3) }}</span>
+      </div>
+      <div>
+        <h3>Disk 2 Size</h3>
+        <input type="range" min="10" max="300" step="1" v-model.number="disk2Size" />
+        <span>{{ disk2Size }}</span>
+      </div>
+      <div>
+        <h3>Stick 2 Length</h3>
+        <input type="range" min="100" max="600" step="1" v-model.number="stickLength2" />
+        <span>{{ stickLength2 }}</span>
+      </div>
     </div>
   </div>
   <div id="matter-js-container"></div>
@@ -149,16 +221,21 @@ onMounted(() => {
 #matter-js-container canvas {
   max-width: 100%;
   height: auto;
+  position: relative;
+  z-index: 1;
 }
 
 .controls {
   display: flex;
+  flex-wrap: wrap;
   margin-top: 1rem;
+  gap: 1rem;
 }
 
 .controls>div {
   border: 1px solid #ccc;
   padding: .5rem 1rem;
+  flex: 1 1 150px;
 }
 
 .controls input {
