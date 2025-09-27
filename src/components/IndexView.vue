@@ -4,21 +4,24 @@ import { Engine, Events, Body, Constraint, Render, Runner, Bodies, Composite } f
 
 const engine = Engine.create({
   gravity: { x: 0, y: 0 },
-  constraintIterations: 50
+  constraintIterations: 100,
+  enableSleeping: true
 });
 const runner = Runner.create({
-  maxFrameTime: 1000 / 30,
-  maxUpdates: 2
+  maxFrameTime: 1000 / 60,
+  maxUpdates: 50,
 });
 const renderer = ref<Render | null>(null);
 const isRunning = ref(false);
 
-const disk1RotationSpeed = ref(-0.21);
-const disk2RotationSpeed = ref(0.19);
-const disk1Size = ref(201);
-const disk2Size = ref(199);
-const stickLength1 = ref(500);
-const stickLength2 = ref(500);
+const disk1RotationSpeed = ref(-0.31);
+const disk2RotationSpeed = ref(0.29);
+const disk1Size = ref(128);
+const disk2Size = ref(128);
+const stickLength1 = ref(512);
+const stickLength2 = ref(512);
+
+const diskGap = ref(600);
 
 let disk1: Matter.Body;
 let disk2: Matter.Body;
@@ -52,8 +55,8 @@ function drawPen() {
   path.value.push(anchor);
 
   context.beginPath();
-  context.strokeStyle = '#ff0000';
-  context.lineWidth = 2;
+  context.strokeStyle = '#8C3A09';
+  context.lineWidth = 0.5;
   path.value.forEach((point, index) => {
     if (index === 0) {
       context?.moveTo(point.x, point.y);
@@ -82,7 +85,7 @@ function exportSVG() {
   // Create SVG content
   const svgContent = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
-      <path d="${pathData}" fill="none" stroke="red" stroke-width="2" />
+      <path d="${pathData}" fill="none" stroke="red" stroke-width="0.5" />
     </svg>
   `;
 
@@ -101,17 +104,22 @@ function rebuildWorld() {
   Composite.clear(engine.world, false, true);
 
   // Create disks with reactive sizes
-  disk1 = Bodies.circle(150, 700, disk1Size.value, { isStatic: false, density: 1000 });
-  Body.rotate(disk1, -Math.PI / 4);
-  axle1 = Constraint.create({ pointA: { x: 150, y: 700 }, bodyB: disk1, stiffness: 1 });
+  const xCenter = 800 / 2;
+  const halfGap = diskGap.value / 2;
+  const disk1X = xCenter - halfGap;
+  const disk2X = xCenter + halfGap;
 
-  disk2 = Bodies.circle(650, 700, disk2Size.value, { isStatic: false, density: 1000 });
+  disk1 = Bodies.circle(disk1X, 700, disk1Size.value, { isStatic: false, density: 1000, render: { fillStyle: '#2d2d2d' } });
+  Body.rotate(disk1, -Math.PI / 4);
+  axle1 = Constraint.create({ pointA: { x: disk1X, y: 700 }, bodyB: disk1, stiffness: 1 });
+
+  disk2 = Bodies.circle(disk2X, 700, disk2Size.value, { isStatic: false, density: 1000, render: { fillStyle: '#2d2d2d' } });
   Body.rotate(disk2, -3 * Math.PI / 4);
-  axle2 = Constraint.create({ pointA: { x: 650, y: 700 }, bodyB: disk2, stiffness: 1 });
+  axle2 = Constraint.create({ pointA: { x: disk2X, y: 700 }, bodyB: disk2, stiffness: 1 });
 
   // Create sticks with reactive lengths
-  stick1 = Bodies.rectangle(270, 330, stickLength1.value, 5, { isStatic: false, density: 0.0001 });
-  stick2 = Bodies.rectangle(530, 330, stickLength2.value, 5, { isStatic: false, density: 0.0001 });
+  stick1 = Bodies.rectangle(disk1X - 50, 330, stickLength1.value, 5, { isStatic: false, density: 0.0001, render: { fillStyle: '#2d2d2d' } });
+  stick2 = Bodies.rectangle(disk2X + 50, 330, stickLength2.value, 5, { isStatic: false, density: 0.0001, render: { fillStyle: '#2d2d2d' } });
 
   // Attach sticks
   stickConstraint = Constraint.create({
@@ -156,11 +164,7 @@ onMounted(() => {
       height: 800,
       pixelRatio: 1,
       background: '#1d1d1d',
-      wireframeBackground: '#222',
       wireframes: true,
-      showPositions: false,
-      showAngleIndicator: false,
-      showDebug: true,
     }
   });
   Render.run(renderer.value);
@@ -179,7 +183,7 @@ onMounted(() => {
 });
 
 // Watchers to rebuild world when sizes change
-watch([disk1Size, disk2Size, stickLength1, stickLength2], () => {
+watch([disk1Size, disk2Size, stickLength1, stickLength2, diskGap], () => {
   rebuildWorld();
 });
 </script>
@@ -194,6 +198,11 @@ watch([disk1Size, disk2Size, stickLength1, stickLength2], () => {
     <button @click="exportSVG" class="export-button">Export SVG</button>
   </div>
   <div class="controls">
+    <div>
+      <h3>Disk Gap</h3>
+      <input type="range" min="200" max="600" step="1" v-model.number="diskGap" />
+      <span>{{ diskGap }}</span>
+    </div>
     <div>
       <div>
         <h3>Disk 1 Rotation Speed</h3>
