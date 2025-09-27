@@ -154,14 +154,14 @@ function drawScene() {
 function animate() {
   if (!isRunning.value) return;
 
+  if (path.value.length > 10000) {
+    path.value.splice(0, nPerFrame.value);
+  }
   for (let i = 0; i < nPerFrame.value; i++) {
     time++
     const state = getMechanismState(time)
 
     if (state.penPos) {
-      if (path.value.length > 10000) {
-        path.value.shift(); // Remove oldest point to limit path length
-      }
       path.value.push(state.penPos)
       lastPenPos = state.penPos
     } else {
