@@ -33,11 +33,11 @@ let constraint2: Matter.Constraint;
 const path = ref<{ x: number; y: number }[]>([]);
 let context: CanvasRenderingContext2D | null = null;
 
-function startSimulation() {
+function resumeSim() {
   Runner.run(runner, engine);
   isRunning.value = true;
 }
-function stopSimulation() {
+function pauseSim() {
   Runner.stop(runner);
   isRunning.value = false;
 }
@@ -67,6 +67,33 @@ function drawPen() {
 function clearPen() {
   if (!context) return;
   path.value = [];
+}
+function exportSVG() {
+  if (path.value.length === 0) {
+    alert('No path to export!');
+    return;
+  }
+
+  // Create SVG path data
+  const pathData = path.value.map((point, index) => {
+    return index === 0 ? `M ${point.x} ${point.y}` : `L ${point.x} ${point.y}`;
+  }).join(' ');
+
+  // Create SVG content
+  const svgContent = `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+      <path d="${pathData}" fill="none" stroke="red" stroke-width="2" />
+    </svg>
+  `;
+
+  // Create a Blob and download the SVG
+  const blob = new Blob([svgContent], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'harmonograph.svg';
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 // Function to rebuild the bodies and constraints when sizes change
@@ -133,7 +160,7 @@ onMounted(() => {
       wireframes: true,
       showPositions: false,
       showAngleIndicator: false,
-      showDebug: false,
+      showDebug: true,
     }
   });
   Render.run(renderer.value);
@@ -161,9 +188,10 @@ watch([disk1Size, disk2Size, stickLength1, stickLength2], () => {
   <h1>Index</h1>
   <div>
     <h3>Controls</h3>
-    <button @click="stopSimulation" v-if="isRunning" class="stop-button">■ Stop</button>
-    <button @click="startSimulation" v-else class="start-button">► Start</button>
+    <button @click="pauseSim" v-if="isRunning" class="pause-button">■ Pause</button>
+    <button @click="resumeSim" v-else class="resume-button">► Resume</button>
     <button @click="clearPen" class="clear-button">Clear Pen</button>
+    <button @click="exportSVG" class="export-button">Export SVG</button>
   </div>
   <div class="controls">
     <div>
@@ -205,11 +233,11 @@ watch([disk1Size, disk2Size, stickLength1, stickLength2], () => {
 </template>
 
 <style scoped>
-.stop-button {
+.pause-button {
   background-color: #f44336;
 }
 
-.start-button {
+.resume-button {
   background-color: #45a049;
 }
 
