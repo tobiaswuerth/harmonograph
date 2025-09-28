@@ -50,25 +50,25 @@ function getMechanismState(t: number) {
   const angle2 = t * disk2RotationSpeed.value
   const angle3 = t * disk3RotationSpeed.value
 
-  // Disk 3 (center pendulum)
-  const C3 = { x: disk3X.value, y: disk3Y.value }
+  // Disk 3 (base for Disk 1, center pendulum)
+  const C3 = { x: disk3X.value, y: disk3Y.value };
 
   // Disk 1 (attached to Disk 3)
   const C1 = {
     x: C3.x + disk3Size.value * Math.cos(angle3),
-    y: C3.y + disk3Size.value * Math.sin(angle3)
-  }
+    y: C3.y + disk3Size.value * Math.sin(angle3),
+  };
   const P1 = {
     x: C1.x + disk1Size.value * Math.cos(angle1 - Math.PI / 4),
-    y: C1.y + disk1Size.value * Math.sin(angle1 - Math.PI / 4)
-  }
+    y: C1.y + disk1Size.value * Math.sin(angle1 - Math.PI / 4),
+  };
 
   // Disk 2 (fixed pendulum)
-  const C2 = { x: disk2X.value, y: disk2Y.value }
+  const C2 = { x: disk2X.value, y: disk2Y.value };
   const P2 = {
     x: C2.x + disk2Size.value * Math.cos(angle2 - 3 * Math.PI / 4),
-    y: C2.y + disk2Size.value * Math.sin(angle2 - 3 * Math.PI / 4)
-  }
+    y: C2.y + disk2Size.value * Math.sin(angle2 - 3 * Math.PI / 4),
+  };
 
   // 3. Calculate pen position (intersection of two circles)
   const r1 = stickLength1.value
